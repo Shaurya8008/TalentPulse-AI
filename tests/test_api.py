@@ -39,3 +39,24 @@ class PlatformTests(unittest.TestCase):
             self.assertEqual(self.client.post("/api/predict",json=invalid).status_code,422)
         self.assertEqual(self.client.get("/api/employees/unknown").status_code,404)
         self.assertEqual(self.client.get("/api/models/explanation/"+bundle.held.employee_id.iloc[0]).status_code,200)
+
+    def test_csv_scores_valid_rows_and_reports_invalid_rows(self):
+        import csv
+        import io
+
+        sample_id = bundle.held.employee_id.iloc[0]
+        sample = self.client.get("/api/employees/" + sample_id).json()["profile"]
+        source = io.StringIO()
+        writer = csv.DictWriter(source, fieldnames=["employee_id", *sample])
+        writer.writeheader()
+        writer.writerow({"employee_id": sample_id, **sample})
+        writer.writerow({"employee_id": "invalid", **sample, "department": "Unknown"})
+        writer.writerow({"employee_id": "missing-features"})
+        response = self.client.post("/api/predict/csv", content=source.getvalue().encode())
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual(result["scored"], 2)
+        self.assertAlmostEqual(result["rows"][0]["probability"], bundle.held.attrition_probability.iloc[0])
+        self.assertIn("department", result["rows"][1]["error"])
+        self.assertEqual(result["rows"][2]["error"], "")
+        self.assertEqual(self.client.post("/api/predict/csv", content=b"employee_id\n1").status_code, 422)

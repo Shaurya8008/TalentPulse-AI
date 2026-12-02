@@ -1,3 +1,5 @@
+import { BatchUpload } from "./BatchUpload";
+
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -61,6 +63,8 @@ export function Studio() {
         name="Prediction studio"
         desc="Evaluate an employee profile with the fitted attrition and performance pipelines."
       />
+      <BatchUpload template={sample.data?.profile} />
+
       <label className="sample">
         Load sample profile{" "}
         <select value={id} onChange={(e) => setId(e.target.value)}>

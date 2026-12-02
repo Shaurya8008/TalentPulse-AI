@@ -1,3 +1,7 @@
+import csv
+import io
+from fastapi import Request
+from pydantic import ValidationError
 from typing import Annotated
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -72,6 +76,54 @@ class Batch(BaseModel):
 @app.post("/api/predict/batch")
 def batch(body: Batch):
     return bundle.infer([p.model_dump() for p in body.profiles])
+
+
+@app.post("/api/predict/csv")
+async def score_csv(request: Request):
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > 2_000_000:
+            raise HTTPException(413, "CSV files must be at most 2 MB")
+        payload.extend(chunk)
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(parse_and_score, payload)
+
+
+def parse_and_score(payload):
+    try:
+        reader = csv.reader(io.StringIO(payload.decode("utf-8-sig"), newline=""), strict=True)
+        headers = [value.strip().lower() for value in next(reader, [])]
+        if len(headers) != len(set(headers)):
+            raise HTTPException(422, "CSV contains duplicate column names")
+        missing = set(bundle.schema) - set(headers)
+        if missing:
+            raise HTTPException(422, "Missing feature columns: " + ", ".join(sorted(missing)))
+        results, profiles, positions = [], [], []
+        for number, values in enumerate(reader, start=2):
+            if not any(value.strip() for value in values):
+                continue
+            if len(results) >= 5000:
+                raise HTTPException(413, "CSV files must contain at most 5,000 data records")
+            row = dict(zip(headers, values))
+            entry = {"record": number, "employee_id": row.get("employee_id", ""), "error": ""}
+            results.append(entry)
+            if len(values) != len(headers):
+                entry["error"] = "Column count differs from the header"
+                continue
+            try:
+                profile = Profile.model_validate({key: row[key].strip() or None for key in bundle.schema})
+            except ValidationError as error:
+                entry["error"] = "; ".join(f"{item['loc'][0]}: {item['msg']}" for item in error.errors())
+                continue
+            profiles.append(profile.model_dump())
+            positions.append(entry)
+        if not results:
+            raise HTTPException(422, "CSV has no employee records")
+        for entry, prediction in zip(positions, bundle.infer(profiles) if profiles else []):
+            entry.update(prediction)
+        return {"rows": results, "scored": len(profiles)}
+    except (UnicodeDecodeError, csv.Error) as error:
+        raise HTTPException(422, "Upload a valid UTF-8 CSV file") from error
 
 
 class Scenario(BaseModel):

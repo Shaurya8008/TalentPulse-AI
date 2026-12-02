@@ -70,6 +70,8 @@ class Bundle:
 
     def infer(self, profiles):
         frame = pd.DataFrame(profiles).fillna(np.nan)
+        numeric = [key for key, spec in self.schema.items() if "min" in spec]
+        frame = frame.astype({key: float for key in numeric})
         frame["role_tenure_ratio"] = frame.years_in_current_role / (frame.years_at_company + 1)
         scores = self.predict_frame(frame[self.features])
         return [dict(probability=p, performance=s, priority=bool(p >= self.threshold and s >= 75)) for p, s in scores]

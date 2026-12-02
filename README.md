@@ -102,3 +102,7 @@ Screenshots go into the ignored test-results directory. Set CHROME_CHANNEL to us
 ## Deployment scope
 
 The bundled data is synthetic. The local demonstration has no authentication and sends the exploratory dataset to the browser. Before introducing real workforce records, restrict access at the server, minimize fields by role, use encrypted transport and storage, define consent and retention policies, and audit access and exports. Validate calibration, prediction errors and subgroup outcomes on representative, independently held-out organizational data. Monitor drift and feature availability. Excluding demographic inputs does not eliminate proxy effects. Require human review and an employee appeal process before using outputs in any consequential workflow.
+
+### Score a new dataset
+
+In **Prediction Studio**, download the CSV template, fill in the fitted feature columns and upload the file. The template includes one sample row. Replace it with your own records. Category names must match the schema in the profile editor or `GET /api/schema`. Supply `days_since_reference` as days from joining to 1 January 2026. Extra columns are ignored, and blank feature cells use the fitted imputers. The service accepts UTF-8 CSV files up to 2 MB and 5,000 records per upload. Valid rows are scored even when some records fail validation. The results export includes both predictions and any row errors. Uploads are processed in memory.
